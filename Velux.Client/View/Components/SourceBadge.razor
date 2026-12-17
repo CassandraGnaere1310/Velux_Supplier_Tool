@@ -1,0 +1,20 @@
+@* Viser en CO₂e-værdis source type som et farvet mærke. Farven er kun en ekstra hjælp; teksten står der også. *@
+@if (string.IsNullOrEmpty(Source))
+{
+    <span class="muted">–</span>
+}
+else
+{
+    <span class="badge source-@CssName" title="Source type">@Source</span>
+}
+
+@code {
+    [Parameter] public string? Source { get; set; }
+
+    private string CssName => Source switch
+    {
+        CO2eData.Verified => "verified",
+        CO2eData.IndustryAverage => "average",
+        _ => "unverified"
+    };
+}

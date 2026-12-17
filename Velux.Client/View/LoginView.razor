@@ -1,0 +1,39 @@
+@* Login-siden (View). Al logik ligger i LoginViewModel. *@
+@implements IDisposable
+@inject ViewModelFactory factory
+
+<div class="login-screen">
+    <div class="login-card">
+        <div class="brand">VELUX</div>
+        <h1>Supplier-evaluation tool</h1>
+        <form @onsubmit="OnLoginClicked" @onsubmit:preventDefault>
+            <label>Email <input type="email" @bind="viewModel.Email" /></label>
+            <label>Password <input type="password" @bind="viewModel.Password" /></label>
+            <Messages Error="@viewModel.ErrorMessage" />
+            <button class="btn btn-primary" type="submit" disabled="@viewModel.IsBusy">Log in</button>
+        </form>
+        <p class="muted small">Demo accounts (password Velux123!):</p>
+        <button class="demo" @onclick='() => viewModel.UseDemoAccount("procurement@velux.example")'><strong>Procurement</strong> procurement@velux.example</button>
+        <button class="demo" @onclick='() => viewModel.UseDemoAccount("sustainability@velux.example")'><strong>Sustainability</strong> sustainability@velux.example</button>
+        <button class="demo" @onclick='() => viewModel.UseDemoAccount("admin@velux.example")'><strong>Administrator</strong> admin@velux.example</button>
+        <button class="demo" @onclick='() => viewModel.UseDemoAccount("rep@hydro.example")'><strong>Supplier – Hydro</strong> rep@hydro.example</button>
+        <button class="demo" @onclick='() => viewModel.UseDemoAccount("rep@alcoa.example")'><strong>Supplier – Alcoa</strong> rep@alcoa.example</button>
+    </div>
+</div>
+
+@code {
+    // ViewModel'en laves af ViewModelFactory. Siden tegnes igen, hver gang en property i ViewModel'en ændres.
+    private LoginViewModel viewModel = default!;
+
+    protected override void OnInitialized()
+    {
+        viewModel = factory.CreateLoginViewModel();
+        viewModel.PropertyChanged += Redraw;
+    }
+
+    private Task OnLoginClicked() => viewModel.LoginAsync();
+
+    private void Redraw(object? sender, PropertyChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    // Stop med at lytte, når siden lukkes.
+    public void Dispose() => viewModel.PropertyChanged -= Redraw;
+}

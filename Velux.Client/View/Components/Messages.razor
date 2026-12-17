@@ -1,0 +1,14 @@
+@* Viser en fejlbesked eller en statusbesked øverst på siden. *@
+@if (!string.IsNullOrEmpty(Error))
+{
+    <div class="alert alert-error">@Error</div>
+}
+@if (!string.IsNullOrEmpty(Status))
+{
+    <div class="alert alert-ok">@Status</div>
+}
+
+@code {
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? Status { get; set; }
+}

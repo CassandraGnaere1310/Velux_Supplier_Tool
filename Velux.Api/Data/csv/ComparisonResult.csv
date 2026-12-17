@@ -1,0 +1,5 @@
+Id,IsBaseline,TotalCO2e,CO2eSaved,CO2eSavedPercent,ExtraCostDKK,AbatementCost,TechnicalStatus,ComparisonId,MaterialAlternativeId
+CR-1,true,50500,0,0,0,,Met,CMP-1,ALT-BASE
+CR-2,false,20350,30150,59.7,1017000,33.73,Met,CMP-1,ALT-A
+CR-3,false,9300,41200,81.58,5085000,123.42,Unknown,CMP-1,ALT-B
+CR-4,false,25000,25500,50.5,1017000,39.88,Unknown,CMP-1,ALT-C

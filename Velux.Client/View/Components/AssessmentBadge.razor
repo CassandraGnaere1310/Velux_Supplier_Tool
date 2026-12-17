@@ -1,0 +1,14 @@
+@* Viser resultatet af et teknisk tjek som ✓ (met), ✗ (not met) eller ? (unknown). *@
+<span class="badge assess-@Status.ToString().ToLower()" title="@Title">@Label</span>
+
+@code {
+    [Parameter] public AssessmentStatus Status { get; set; }
+    [Parameter] public string? Title { get; set; }
+
+    private string Label => Status switch
+    {
+        AssessmentStatus.Met => "✓",
+        AssessmentStatus.NotMet => "✗",
+        _ => "?"
+    };
+}

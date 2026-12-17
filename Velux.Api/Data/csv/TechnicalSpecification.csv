@@ -1,0 +1,10 @@
+Id,Property,Value,Unit,MaterialAlternativeId
+TS-BASE-RM,Tensile strength Rm,215,MPa,ALT-BASE
+TS-BASE-RP,Yield strength Rp0.2,170,MPa,ALT-BASE
+TS-BASE-A,Elongation A,8,%,ALT-BASE
+TS-VELUX-RM,Tensile strength Rm,215,MPa,ALT-VELUX
+TS-VELUX-RP,Yield strength Rp0.2,170,MPa,ALT-VELUX
+TS-VELUX-A,Elongation A,8,%,ALT-VELUX
+TS-A-RM,Tensile strength Rm,215,MPa,ALT-A
+TS-A-RP,Yield strength Rp0.2,170,MPa,ALT-A
+TS-A-A,Elongation A,8,%,ALT-A

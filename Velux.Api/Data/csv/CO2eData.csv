@@ -1,0 +1,7 @@
+Id,Value,SourceType,Status,Version,RejectionReason,SubmittedDate,ReviewedDate,MaterialAlternativeId,ReviewedByUserId
+CO2-BASE-1,10.1,Industry average,Approved,1,,2026-11-24,2026-11-25,ALT-BASE,USR-SUST
+CO2-VELUX-1,6.6,Industry average,Approved,1,,2026-11-24,2026-11-25,ALT-VELUX,USR-SUST
+CO2-A-1,4.07,Verified document,Approved,1,,2026-11-24,2026-11-25,ALT-A,USR-SUST
+CO2-B-1,1.86,Verified document,Approved,1,,2026-11-24,2026-11-25,ALT-B,USR-SUST
+CO2-C-1,5,Own number,Approved,1,,2026-11-24,2026-11-25,ALT-C,USR-SUST
+CO2-B-2,1.8,Own number,Submitted,2,,2026-12-01,,ALT-B,

@@ -1,0 +1,71 @@
+@* Siden "Technical requirements" (View). Al logik ligger i RequirementsViewModel. *@
+@page "/requirements"
+@implements IDisposable
+@inject ViewModelFactory factory
+@inject UserSession Session
+
+<div class="page-head">
+    <h1>Technical requirements</h1>
+    <label class="inline">Category
+        <select value="@viewModel.SelectedCategoryId" @onchange="OnCategorySelected">
+            @foreach (var c in viewModel.Categories)
+            {
+                <option value="@c.Id">@c.Name</option>
+            }
+        </select>
+    </label>
+</div>
+
+<Messages Error="@viewModel.ErrorMessage" Status="@viewModel.StatusMessage" />
+
+<div class="card">
+    <p class="muted small">Each material's technical specifications are checked against these minimum values when suppliers are compared: at or above = met, below = not met, missing = unknown.</p>
+    <fieldset disabled="@(!CanEdit)">
+        <table class="data-table">
+            <thead><tr><th>Property</th><th class="num">Minimum value</th><th>Unit</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var r in viewModel.Requirements)
+                {
+                    <tr>
+                        <td><input @bind="r.Property" /></td>
+                        <td><input class="num-input" type="number" step="any" @bind="r.RequiredValue" /></td>
+                        <td><input class="short" @bind="r.Unit" /></td>
+                        <td><button class="btn btn-small" @onclick="() => viewModel.RemoveRequirement(r.Id)">Remove</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <div class="actions">
+            <button class="btn" @onclick="viewModel.AddRequirement">+ Add requirement</button>
+            <button class="btn btn-primary" @onclick="OnSaveClicked" disabled="@viewModel.IsBusy">Save requirements</button>
+        </div>
+    </fieldset>
+    @if (!CanEdit)
+    {
+        <p class="muted small">Only Procurement Employees can change the requirements.</p>
+    }
+</div>
+
+@code {
+    // ViewModel'en laves af ViewModelFactory. Siden tegnes igen, hver gang en property i ViewModel'en ændres.
+    private RequirementsViewModel viewModel = default!;
+    private bool CanEdit => Session.IsIn(UserRoles.CanMaintainRequirements);
+
+    protected override async Task OnInitializedAsync()
+    {
+        viewModel = factory.CreateRequirementsViewModel();
+        viewModel.PropertyChanged += Redraw;
+        await viewModel.LoadAsync();
+    }
+
+    private void OnCategorySelected(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id)) viewModel.SelectCategory(id);
+    }
+
+    private Task OnSaveClicked() => viewModel.SaveAsync();
+
+    private void Redraw(object? sender, PropertyChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    // Stop med at lytte, når siden lukkes.
+    public void Dispose() => viewModel.PropertyChanged -= Redraw;
+}

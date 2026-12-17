@@ -1,0 +1,222 @@
+@* Siden "Supplier data" (View). Al logik ligger i SupplierDataViewModel. *@
+@page "/"
+@page "/supplier-data"
+@implements IDisposable
+@inject ViewModelFactory factory
+@inject UserSession Session
+
+<div class="page-head">
+    <h1>Supplier data</h1>
+    <div class="inline-row">
+        <label class="inline">Supplier
+            <select value="@viewModel.SelectedSupplierId" @onchange="OnSupplierSelected" disabled="@Session.IsSupplierRepresentative">
+                <option value="">– choose –</option>
+                @foreach (var s in viewModel.Suppliers)
+                {
+                    <option value="@s.Id">@s.Name</option>
+                }
+            </select>
+        </label>
+        @if (Session.IsIn(UserRoles.CanRegisterSuppliers))
+        {
+            <button class="btn" @onclick="viewModel.StartNewSupplier">+ Register supplier</button>
+            @if (viewModel.SelectedSupplierId is not null)
+            {
+                <button class="btn" @onclick="viewModel.StartEditSupplier">Edit supplier</button>
+            }
+        }
+    </div>
+</div>
+
+<Messages Error="@viewModel.ErrorMessage" Status="@viewModel.StatusMessage" />
+
+@if (viewModel.NewSupplier is { } ns)
+{
+    <div class="card">
+        <h3>@(viewModel.IsEditingSupplier ? "Edit supplier" : "Register supplier")</h3>
+        <div class="form-row">
+            <label>Supplier name <input @bind="ns.Name" /></label>
+            <label>Country <input @bind="ns.Country" placeholder="e.g. Norway" /></label>
+        </div>
+        <div class="actions">
+            <button class="btn btn-primary" @onclick="viewModel.RegisterSupplierAsync" disabled="@viewModel.IsBusy">Save supplier</button>
+            <button class="btn btn-link" @onclick="viewModel.CancelNewSupplier">Cancel</button>
+        </div>
+    </div>
+}
+
+@if (viewModel.SelectedSupplierId is not null)
+{
+    <div class="split">
+        <div class="card list">
+            <h3>Materials</h3>
+            @foreach (var alt in viewModel.Alternatives)
+            {
+                <button class="list-item @(alt.Id == viewModel.SelectedAlternative?.Id ? "active" : "")" @onclick="() => viewModel.SelectMaterial(alt.Id)">
+                    <span>@alt.Name</span> <SourceBadge Source="@alt.DataSource()" />
+                </button>
+            }
+            @if (viewModel.Alternatives.Count == 0)
+            {
+                <p class="muted small">No materials yet.</p>
+            }
+            @if (CanEdit)
+            {
+                <button class="btn btn-small" @onclick="viewModel.NewMaterial">+ New material</button>
+            }
+        </div>
+
+        @if (viewModel.SelectedAlternative is { } a)
+        {
+            var latest = viewModel.LatestData;
+            <div class="editor">
+                <fieldset disabled="@(!CanEdit)">
+                <div class="card">
+                    <div class="card-head">
+                        <h3>Material</h3>
+                        @if (latest is not null)
+                        {
+                            <div>
+                                <span class="status status-@latest.Status.ToLower()">@latest.Status</span>
+                                <SourceBadge Source="@latest.SourceType" />
+                            </div>
+                        }
+                    </div>
+                    @if (latest?.Status == CO2eData.Rejected)
+                    {
+                        <div class="alert alert-error">Rejected by VELUX: @latest.RejectionReason</div>
+                    }
+                    <div class="form-row">
+                        <label>Name <input @bind="a.Name" /></label>
+                        <label>Material category
+                            <select value="@a.MaterialCategoryId" @onchange="OnCategorySelected">
+                                @foreach (var c in viewModel.Categories)
+                                {
+                                    <option value="@c.Id">@c.Name</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>CO₂e (A1–A3, cradle to gate)</h3>
+                    <div class="form-row three">
+                        <label>CO₂e <input type="number" step="any" @bind="viewModel.Co2eValue" /></label>
+                        <label>Unit
+                            <select @bind="viewModel.Co2eUnit">
+                                @foreach (var u in CO2eData.InputUnits)
+                                {
+                                    <option value="@u">@u</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                    <p class="muted small">Stored per kg. New values are submitted as Own number and reviewed by VELUX before they are used.</p>
+                    <div>
+                        Documents:
+                        @if (latest is null)
+                        {
+                            <span class="muted small">save the material first</span>
+                        }
+                        else
+                        {
+                            @foreach (var doc in latest.Documents)
+                            {
+                                <span class="small">📄 @doc.FileName (@doc.Type) </span>
+                                @if (CanEdit)
+                                {
+                                    <button class="btn btn-small" @onclick="() => viewModel.DeleteDocumentAsync(doc.Id)">Remove</button>
+                                }
+                            }
+                            @if (CanEdit)
+                            {
+                                <label class="inline">Document type
+                                    <select @bind="viewModel.SelectedDocumentType">
+                                        @foreach (var type in Document.Types)
+                                        {
+                                            <option value="@type">@type</option>
+                                        }
+                                    </select>
+                                </label>
+                                <InputFile class="file" OnChange="OnDocumentUploaded" />
+                            }
+                        }
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>Price premium per tonne</h3>
+                    <div class="form-row three">
+                        <label>Amount <input type="number" step="any" @bind="viewModel.Price" /></label>
+                        <label>Currency
+                            <select @bind="viewModel.Currency"><option>USD</option><option>EUR</option><option>DKK</option></select>
+                        </label>
+                        <label>Valid from <input type="date" @bind="viewModel.PriceValidFrom" /></label>
+                    </div>
+                    @if (viewModel.OtherPrices.Count > 0)
+                    {
+                        <div class="muted small">
+                            Other prices:
+                            @foreach (var p in viewModel.OtherPrices)
+                            {
+                                <div>@p.Amount @p.Currency/t from @p.ValidFrom.ToString("dd-MM-yyyy") @(p.ValidFrom > DateOnly.FromDateTime(DateTime.Today) ? "(upcoming)" : "")</div>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div class="card">
+                    <h3>Technical specifications</h3>
+                    <div class="form-row three">
+                        @foreach (var s in viewModel.Specifications)
+                        {
+                            <label>@s.Property @(string.IsNullOrEmpty(s.Unit) ? "" : $"({s.Unit})") <input type="number" step="any" @bind="s.Value" /></label>
+                        }
+                    </div>
+                </div>
+
+                <button class="btn btn-primary" @onclick="OnSaveClicked" disabled="@viewModel.IsBusy">Submit</button>
+                </fieldset>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    // ViewModel'en laves af ViewModelFactory. Siden tegnes igen, hver gang en property i ViewModel'en ændres.
+    private SupplierDataViewModel viewModel = default!;
+    private bool CanEdit => Session.IsIn(UserRoles.CanEnterData);
+
+    protected override async Task OnInitializedAsync()
+    {
+        viewModel = factory.CreateSupplierDataViewModel();
+        viewModel.PropertyChanged += Redraw;
+        await viewModel.LoadSuppliersAsync();
+
+        var first = Session.CurrentUser?.SupplierId ?? viewModel.Suppliers.FirstOrDefault()?.Id;
+        if (first is Guid id) await viewModel.SelectSupplierAsync(id);
+    }
+
+    private async Task OnSupplierSelected(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id)) await viewModel.SelectSupplierAsync(id);
+    }
+
+    private Task OnSaveClicked() => viewModel.SaveAsync();
+
+    private void OnCategorySelected(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id)) viewModel.SelectCategory(id);
+    }
+
+    private async Task OnDocumentUploaded(InputFileChangeEventArgs e)
+    {
+        await using var stream = e.File.OpenReadStream(maxAllowedSize: 20 * 1024 * 1024);
+        await viewModel.UploadDocumentAsync(stream, e.File.Name);
+    }
+
+    private void Redraw(object? sender, PropertyChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    // Stop med at lytte, når siden lukkes.
+    public void Dispose() => viewModel.PropertyChanged -= Redraw;
+}

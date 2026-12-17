@@ -1,0 +1,152 @@
+@* Siden "Administration" (View). Al logik ligger i AdministrationViewModel. *@
+@page "/administration"
+@implements IDisposable
+@inject ViewModelFactory factory
+@inject UserSession Session
+
+@if (!Session.IsIn(UserRoles.Administrator))
+{
+    <div class="card"><h2>No access</h2><p>Only System Administrators can open the administration.</p></div>
+}
+else
+{
+    <div class="page-head"><h1>Administration</h1></div>
+
+    <Messages Error="@viewModel.ErrorMessage" Status="@viewModel.StatusMessage" />
+
+    <div class="card">
+        <div class="card-head">
+            <h3>Users and access</h3>
+            <button class="btn btn-small" @onclick="viewModel.NewUser">+ New user</button>
+        </div>
+
+        @if (viewModel.EditingUser is { } u)
+        {
+            <div class="sub-card">
+                <div class="form-row three">
+                    <label>Name <input @bind="u.Name" /></label>
+                    <label>Email <input type="email" @bind="u.Email" /></label>
+                    <label>Role
+                        <select @bind="u.Role">
+                            @foreach (var role in UserRoles.All)
+                            {
+                                <option value="@role">@UserRoles.DisplayName(role)</option>
+                            }
+                        </select>
+                    </label>
+                    @if (u.Role == UserRoles.SupplierRepresentative)
+                    {
+                        <label>Supplier
+                            <select @bind="u.SupplierId">
+                                <option value="">– choose –</option>
+                                @foreach (var s in viewModel.Suppliers)
+                                {
+                                    <option value="@s.Id">@s.Name</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                    <label>@(u.Id is null ? "Password (min. 8 characters)" : "New password (empty = keep)")
+                        <input type="password" @bind="u.NewPassword" autocomplete="new-password" />
+                    </label>
+                    <label class="check"><input type="checkbox" @bind="u.IsActive" /> Active</label>
+                </div>
+                <div class="actions">
+                    <button class="btn btn-primary" @onclick="OnSaveClicked" disabled="@viewModel.IsBusy">Save user</button>
+                    <button class="btn btn-link" @onclick="viewModel.CancelUser">Cancel</button>
+                </div>
+            </div>
+        }
+
+        <table class="data-table">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Supplier</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var user in viewModel.Users)
+                {
+                    <tr class="@(user.IsActive ? "" : "muted")">
+                        <td>@user.Name</td>
+                        <td>@user.Email</td>
+                        <td>@UserRoles.DisplayName(user.Role)</td>
+                        <td>@(user.Supplier?.Name)</td>
+                        <td>@(user.IsActive ? "Active" : "Deactivated")</td>
+                        <td><button class="btn btn-small" @onclick="() => OnUserSelected(user.Id)">Edit</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="two-col">
+        <div class="card">
+            <h3>Exchange rates</h3>
+            <table class="data-table">
+                <thead><tr><th>Currency</th><th class="num">DKK per unit</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var r in viewModel.ExchangeRates)
+                    {
+                        <tr>
+                            <td>@r.Currency → DKK</td>
+                            <td><input class="num-input" type="number" step="any" @bind="r.RateToDKK" /></td>
+                            <td><button class="btn btn-small" @onclick="() => OnExchangeRateSaved(r.Id)">Save</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <h3>Material categories</h3>
+                <button class="btn btn-small" @onclick="viewModel.NewCategory">+ New category</button>
+            </div>
+            @if (viewModel.EditingCategory is { } c)
+            {
+                <div class="sub-card">
+                    <div class="form-row">
+                        <label>Name <input @bind="c.Name" /></label>
+                        <label>kg per functional unit <input type="number" step="any" @bind="c.KgPerFunctionalUnit" /></label>
+                        <label class="span-2">Functional unit <input @bind="c.FunctionalUnit" placeholder="e.g. m² roof window" /></label>
+                    </div>
+                    <div class="actions">
+                        <button class="btn btn-primary" @onclick="viewModel.SaveCategoryAsync">Save category</button>
+                        <button class="btn btn-link" @onclick="viewModel.CancelCategory">Cancel</button>
+                    </div>
+                </div>
+            }
+            <table class="data-table">
+                <thead><tr><th>Category</th><th>Functional unit</th><th class="num">kg/FU</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var cat in viewModel.Categories)
+                    {
+                        <tr>
+                            <td>@cat.Name</td>
+                            <td class="small">@cat.FunctionalUnit</td>
+                            <td class="num">@cat.KgPerFunctionalUnit</td>
+                            <td><button class="btn btn-small" @onclick="() => viewModel.SelectCategory(cat.Id)">Edit</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    // ViewModel'en laves af ViewModelFactory. Siden tegnes igen, hver gang en property i ViewModel'en ændres.
+    private AdministrationViewModel viewModel = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        viewModel = factory.CreateAdministrationViewModel();
+        viewModel.PropertyChanged += Redraw;
+        if (Session.IsIn(UserRoles.Administrator)) await viewModel.LoadAsync();
+    }
+
+    private void OnUserSelected(Guid userId) => viewModel.SelectUser(userId);
+    private Task OnSaveClicked() => viewModel.SaveUserAsync();
+    private Task OnExchangeRateSaved(Guid id) => viewModel.SaveExchangeRateAsync(id);
+
+    private void Redraw(object? sender, PropertyChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    // Stop med at lytte, når siden lukkes.
+    public void Dispose() => viewModel.PropertyChanged -= Redraw;
+}

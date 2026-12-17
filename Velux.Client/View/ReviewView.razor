@@ -1,0 +1,112 @@
+@* Siden "Review CO₂e data" (View). Al logik ligger i ReviewViewModel. *@
+@page "/review"
+@implements IDisposable
+@inject ViewModelFactory factory
+@inject UserSession Session
+@inject FileSaver Files
+
+@if (!Session.IsIn(UserRoles.CanReview))
+{
+    <div class="card"><h2>No access</h2><p>Only Sustainability Employees can review CO₂e data.</p></div>
+}
+else
+{
+    <div class="page-head">
+        <h1>Review CO₂e data</h1>
+        <button class="btn" @onclick="viewModel.LoadAsync">Refresh</button>
+    </div>
+
+    <Messages Error="@viewModel.ErrorMessage" Status="@viewModel.StatusMessage" />
+
+    <div class="split">
+        <div class="card list">
+            <h3>Waiting for review (@viewModel.Items.Count)</h3>
+            @foreach (var item in viewModel.Items)
+            {
+                <button class="list-item @(item.Data.Id == viewModel.SelectedItem?.Data.Id ? "active" : "")" @onclick="() => OnItemSelected(item.Data.Id)">
+                    <span>@item.AlternativeName<br /><span class="muted small">@item.SupplierName</span></span>
+                </button>
+            }
+            @if (viewModel.Items.Count == 0)
+            {
+                <p class="muted small">Nothing to review.</p>
+            }
+        </div>
+
+        @if (viewModel.SelectedItem is { } selected)
+        {
+            var d = selected.Data;
+            <div class="editor">
+                <div class="card">
+                    <h3>@selected.AlternativeName <span class="muted small">· @selected.SupplierName</span></h3>
+                    <table class="data-table">
+                        <tbody>
+                            <tr><th>kg CO₂e/kg (A1–A3)</th><td>@d.Value @(selected.CurrentApprovedValue is { } old ? $"(approved today: {old})" : "(no approved data yet)")</td></tr>
+                            <tr><th>Version</th><td>@d.Version · submitted @d.SubmittedDate.ToString("dd-MM-yyyy")</td></tr>
+                            <tr><th>Source type now</th><td><SourceBadge Source="@d.SourceType" /></td></tr>
+                            <tr>
+                                <th>Documents</th>
+                                <td>
+                                    @if (d.Documents.Count == 0)
+                                    {
+                                        <span class="warn">No document uploaded – the data cannot be marked Verified.</span>
+                                    }
+                                    @foreach (var doc in d.Documents)
+                                    {
+                                        <div><button class="btn btn-small" @onclick="() => OnDocumentDownloaded(doc.Id)">📄 @doc.FileName</button> <span class="muted small">@doc.Type · uploaded @doc.UploadDate.ToString("dd-MM-yyyy")</span></div>
+                                    }
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="card">
+                    <h3>Assessment</h3>
+                    <p class="muted small">Open the document and check that the value covers A1–A3 (cradle to gate). If it does not, reject the data. The system does not check this.</p>
+                    <div class="form-row">
+                        <label>Source type
+                            <select value="@viewModel.Decision.SourceType" @onchange="e => viewModel.SelectSourceType(e.Value?.ToString() ?? CO2eData.OwnNumber)">
+                                @foreach (var t in viewModel.AllowedSourceTypes)
+                                {
+                                    <option value="@t">@t</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="span-2">Comment (required when rejecting) <input @bind="viewModel.Comment" /></label>
+                    </div>
+                    <div class="actions">
+                        <button class="btn btn-primary" @onclick="OnApproveClicked" disabled="@viewModel.IsBusy">Approve</button>
+                        <button class="btn" @onclick="OnRejectClicked" disabled="@viewModel.IsBusy">Reject</button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    // ViewModel'en laves af ViewModelFactory. Siden tegnes igen, hver gang en property i ViewModel'en ændres.
+    private ReviewViewModel viewModel = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        viewModel = factory.CreateReviewViewModel();
+        viewModel.PropertyChanged += Redraw;
+        if (Session.IsIn(UserRoles.CanReview)) await viewModel.LoadAsync();
+    }
+
+    private void OnItemSelected(Guid co2eDataId) => viewModel.SelectItem(co2eDataId);
+    private Task OnApproveClicked() => viewModel.ApproveAsync();
+    private Task OnRejectClicked() => viewModel.RejectAsync();
+
+    private async Task OnDocumentDownloaded(Guid documentId)
+    {
+        var (content, fileName) = await viewModel.DownloadDocumentAsync(documentId);
+        await Files.SaveBytesAsync(fileName, content);
+    }
+
+    private void Redraw(object? sender, PropertyChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    // Stop med at lytte, når siden lukkes.
+    public void Dispose() => viewModel.PropertyChanged -= Redraw;
+}

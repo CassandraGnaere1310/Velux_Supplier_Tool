@@ -1,0 +1,6 @@
+Id,Name,MaterialCategoryId,SupplierId
+ALT-BASE,EU consumption mix (industry average),CAT-AL,SUP-EA
+ALT-VELUX,VELUX current aluminium mix,CAT-AL,SUP-VELUX
+ALT-A,Hydro REDUXA 4.0,CAT-AL,SUP-HYDRO
+ALT-B,Hydro CIRCAL 75R,CAT-AL,SUP-HYDRO
+ALT-C,Alcoa EcoLum,CAT-AL,SUP-ALCOA

@@ -1,0 +1,215 @@
+@* Siden "Compare suppliers" (View). Al logik ligger i SupplierComparisonViewModel.
+   Tabellen viser baseline først og derefter alternativerne efter laveste CO₂e (afsnit 4.5). *@
+@page "/supplier-comparison"
+@implements IDisposable
+@inject ViewModelFactory factory
+@inject UserSession Session
+@inject FileSaver Files
+
+@if (!Session.IsIn(UserRoles.CanCompare))
+{
+    <div class="card"><h2>No access</h2><p>Only Procurement and Sustainability Employees can compare suppliers.</p></div>
+}
+else
+{
+    <div class="page-head">
+        <h1>Compare suppliers</h1>
+        <div class="inline-row">
+            <label class="inline">Category
+                <select value="@viewModel.SelectedCategoryId" @onchange="OnCategoryChanged">
+                    @foreach (var cat in viewModel.Categories)
+                    {
+                        <option value="@cat.Id">@cat.Name</option>
+                    }
+                </select>
+            </label>
+            @if (viewModel.SavedComparisons.Count > 0)
+            {
+                <label class="inline">Open saved
+                    <select @onchange="OnLoadChanged">
+                        <option value="">– choose –</option>
+                        @foreach (var s in viewModel.SavedComparisons)
+                        {
+                            <option value="@s.Id">@s.Name (@s.CreatedDate.ToString("dd-MM-yyyy HH:mm"))</option>
+                        }
+                    </select>
+                </label>
+            }
+        </div>
+    </div>
+
+    <Messages Error="@viewModel.ErrorMessage" Status="@viewModel.StatusMessage" />
+
+    <div class="card">
+        <div class="inline-row">
+            <label class="inline">Quantity (t)
+                <input class="num-input" type="number" step="any" value="@viewModel.QuantityTonnes.ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="OnQuantityChanged" />
+            </label>
+            <label class="inline">Baseline
+                <select value="@viewModel.Baseline?.MaterialAlternativeId" @onchange="OnBaselineSelected">
+                    @foreach (var b in viewModel.Baselines)
+                    {
+                        <option value="@b.Id">@b.Name</option>
+                    }
+                </select>
+            </label>
+            <span class="muted small">@(viewModel.SelectedCategory?.KgPerFunctionalUnit) kg @(viewModel.SelectedCategory?.Name.ToLower()) per @(viewModel.SelectedCategory?.FunctionalUnit). The results update automatically.</span>
+        </div>
+    </div>
+
+    @if (viewModel.CurrentComparison is { } c)
+    {
+        <div class="card">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Include</th><th>Alternative</th><th>Source type</th>
+                        <th class="num">CO₂e (t)</th><th class="num">kg CO₂e per @(viewModel.SelectedCategory?.FunctionalUnit)</th><th class="num">CO₂e saved (t)</th>
+                        <th class="num">Extra cost (DKK)</th><th class="num">DKK per t CO₂e saved</th><th>Technical</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in viewModel.RankedResults)
+                    {
+                        <tr class="@(r.IsBaseline ? "baseline" : "")">
+                            <td><input type="checkbox" checked disabled="@(r.IsBaseline || viewModel.IsBusy)" @onchange="() => OnAlternativeToggled(r.MaterialAlternativeId)" /></td>
+                            <td><strong>@viewModel.NameOf(r)</strong><div class="muted small">@viewModel.SupplierOf(r)</div></td>
+                            <td><SourceBadge Source="@(r.SourceType ?? r.MaterialAlternative?.DataSource())" /></td>
+                            <td class="num">@N(r.TotalCO2e, 0)</td>
+                            <td class="num">@N(r.CO2ePerFunctionalUnit, 2)</td>
+                            <td class="num @(r.CO2eSaved > 0 ? "good" : r.CO2eSaved < 0 ? "bad" : "")">
+                                @if (r.IsBaseline)
+                                {
+                                    <span class="muted">baseline</span>
+                                }
+                                else if (r.CO2eSaved is { } saved)
+                                {
+                                    <span>@N(saved, 0)</span> <div class="small">@Pct(r.CO2eSavedPercent)</div>
+                                }
+                            </td>
+                            <td class="num">@(r.IsBaseline ? "" : r.ExtraCostDKK is null ? (viewModel.IsCalculated ? "no price" : "–") : N(r.ExtraCostDKK, 0))</td>
+                            <td class="num">@(r.IsBaseline ? "" : r.CO2eSaved <= 0 ? "no saving" : N(r.AbatementCost, 2))</td>
+                            <td>
+                                @if (r.TechnicalAssessments.Count == 0)
+                                {
+                                    <AssessmentBadge Status="r.TechnicalStatus" Title="Overall technical status" />
+                                }
+                                @foreach (var t in r.TechnicalAssessments)
+                                {
+                                    <AssessmentBadge Status="t.Status" Title="@($"{t.Property} ≥ {t.RequiredValue} {t.Unit}")" />
+                                }
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var off in viewModel.ExcludedAlternatives)
+                    {
+                        <tr class="off">
+                            <td><input type="checkbox" disabled="@viewModel.IsBusy" @onchange="() => OnAlternativeToggled(off.Id)" /></td>
+                            <td><strong>@off.Name</strong><div class="muted small">@(off.Supplier?.Name)</div></td>
+                            <td><SourceBadge Source="@off.DataSource()" /></td>
+                            <td colspan="6" class="muted small">Not included – tick the box to add it.</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p class="muted small">Sorted by lowest CO₂e. CO₂e saved and extra cost are compared with the baseline. Technical: ✓ met · ✗ not met · ? no data (hover for the requirement).</p>
+
+            @if (viewModel.IsCalculated)
+            {
+                var max = Math.Max(c.Results.Select(x => x.TotalCO2e ?? 0).DefaultIfEmpty(0).Max(), 0.001m);
+                <h3>CO₂e (t)</h3>
+                @foreach (var r in viewModel.RankedResults)
+                {
+                    <div class="bar-row">
+                        <span>@viewModel.NameOf(r)</span>
+                        <div class="bar-track">
+                            <div class="bar @(r.IsBaseline ? "bar-grey" : "")"
+                                 style="width:@(((r.TotalCO2e ?? 0) / max * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+                        </div>
+                        <span class="num">@N(r.TotalCO2e, 0)</span>
+                    </div>
+                }
+            }
+        </div>
+
+        @if (viewModel.NotComparable.Count > 0)
+        {
+            <div class="card">
+                <h3>Not comparable</h3>
+                <ul>
+                    @foreach (var n in viewModel.NotComparable)
+                    {
+                        <li>@n</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        @if (Session.IsIn(UserRoles.CanSaveComparisons))
+        {
+            <div class="card">
+                <div class="inline-row">
+                    <label class="inline">Comparison name <input @bind="c.Name" /></label>
+                    <button class="btn btn-primary" @onclick="OnSaveClicked" disabled="@(viewModel.IsBusy || !viewModel.IsCalculated)">Save comparison</button>
+                    <button class="btn" @onclick="OnExportClicked" disabled="@(!viewModel.IsCalculated)">Export CSV</button>
+                </div>
+            </div>
+        }
+    }
+}
+
+@code {
+    // ViewModel'en laves af ViewModelFactory. Siden tegnes igen, hver gang en property i ViewModel'en ændres.
+    private SupplierComparisonViewModel viewModel = default!;
+
+    // Tal vises i dansk format, fx 30.150 og 33,73.
+    private static readonly System.Globalization.NumberFormatInfo Dk = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
+    private static string N(decimal? value, int decimals) => value?.ToString("N" + decimals, Dk) ?? "–";
+    private static string Pct(decimal? value) => value is { } v ? v.ToString("0.0", Dk) + " %" : "";
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        viewModel = factory.CreateSupplierComparisonViewModel();
+        viewModel.PropertyChanged += Redraw;
+        if (!Session.IsIn(UserRoles.CanCompare)) return;
+
+        await viewModel.LoadAsync();
+        if (viewModel.Categories.FirstOrDefault() is { } first) await viewModel.SelectCategoryAsync(first.Id);
+    }
+
+    private async Task OnCategoryChanged(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id)) await viewModel.SelectCategoryAsync(id);
+    }
+
+    private Task OnAlternativeToggled(Guid alternativeId) => viewModel.ToggleAlternativeAsync(alternativeId);
+    private async Task OnBaselineSelected(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id)) await viewModel.SelectBaselineAsync(id);
+    }
+
+    private async Task OnQuantityChanged(ChangeEventArgs e)
+    {
+        var text = e.Value?.ToString()?.Replace(',', '.');
+        if (decimal.TryParse(text, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var value))
+            await viewModel.SetQuantityAsync(value);
+    }
+
+    private Task OnSaveClicked() => viewModel.SaveAsync();
+
+    private async Task OnExportClicked()
+    {
+        if (viewModel.ExportCsv() is { } csv)
+            await Files.SaveTextAsync($"{viewModel.CurrentComparison?.Name ?? "comparison"}.csv", csv);
+    }
+
+    private async Task OnLoadChanged(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id)) await viewModel.OpenSavedAsync(id);
+    }
+
+    private void Redraw(object? sender, PropertyChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    // Stop med at lytte, når siden lukkes.
+    public void Dispose() => viewModel.PropertyChanged -= Redraw;
+}

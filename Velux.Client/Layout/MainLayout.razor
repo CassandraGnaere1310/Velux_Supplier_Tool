@@ -1,0 +1,77 @@
+@* Rammen om alle sider: topbjælke og menu. Er brugeren ikke logget ind, vises login-siden.
+   Menuen viser kun de sider, rollen må bruge (FR1); API'et tjekker det samme igen. *@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject UserSession Session
+@inject ViewHandler viewHandler
+@inject NavigationManager Nav
+
+@if (Session.IsRestoring)
+{
+    <div class="login-screen"><p>Loading…</p></div>
+}
+else if (!Session.IsLoggedIn)
+{
+    <LoginView />
+}
+else
+{
+    <header class="topbar">
+        <div><span class="brand">VELUX</span> Supplier-evaluation tool › <strong>@PageTitle</strong></div>
+        <div>
+            @(Session.CurrentUser?.Name) · @UserRoles.DisplayName(Session.Role)@(Session.CurrentUser?.Supplier is { } sup ? $" ({sup.Name})" : "")
+            <button class="btn btn-ghost" @onclick="Session.LogoutAsync">Log out</button>
+        </div>
+    </header>
+    <div class="shell">
+        <nav class="sidebar">
+            <button class="nav-item @Active("supplier-data")" @onclick="viewHandler.OpenSupplierData">Supplier data</button>
+            @if (Session.IsIn(UserRoles.CanReview))
+            {
+                <button class="nav-item @Active("review")" @onclick="viewHandler.OpenReview">Review CO₂e data</button>
+            }
+            @if (Session.IsIn(UserRoles.CanCompare))
+            {
+                <button class="nav-item @Active("supplier-comparison")" @onclick="viewHandler.OpenSupplierComparison">Compare suppliers</button>
+            }
+            @if (Session.IsIn(UserRoles.VeluxStaff))
+            {
+                <button class="nav-item @Active("requirements")" @onclick="viewHandler.OpenRequirements">Technical requirements</button>
+            }
+            @if (Session.IsIn(UserRoles.Administrator))
+            {
+                <button class="nav-item @Active("administration")" @onclick="viewHandler.OpenAdministration">Administration</button>
+            }
+        </nav>
+        <main class="content">@Body</main>
+    </div>
+}
+
+@code {
+    private string Path => Nav.ToBaseRelativePath(Nav.Uri);
+
+    private string Active(string page) =>
+        Path.StartsWith(page) || (page == "supplier-data" && Path.Length == 0) ? "active" : "";
+
+    private string PageTitle =>
+        Path.StartsWith("supplier-comparison") ? "Compare suppliers" :
+        Path.StartsWith("review") ? "Review CO₂e data" :
+        Path.StartsWith("requirements") ? "Technical requirements" :
+        Path.StartsWith("administration") ? "Administration" : "Supplier data";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.PropertyChanged += Redraw;
+        Nav.LocationChanged += OnLocationChanged;
+        await Session.TryRestoreAsync();
+    }
+
+    private void Redraw(object? sender, PropertyChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Session.PropertyChanged -= Redraw;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+}

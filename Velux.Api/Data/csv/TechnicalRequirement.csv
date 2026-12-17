@@ -1,0 +1,4 @@
+Id,Property,RequiredValue,Unit,MaterialCategoryId
+TR-RM,Tensile strength Rm,215,MPa,CAT-AL
+TR-RP,Yield strength Rp0.2,170,MPa,CAT-AL
+TR-A,Elongation A,8,%,CAT-AL

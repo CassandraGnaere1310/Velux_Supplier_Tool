@@ -1,0 +1,6 @@
+Id,Name,Email,PasswordHash,Role,IsActive,SupplierId
+USR-PROC,Procurement Employee (demo),procurement@velux.example,,Procurement,true,
+USR-SUST,Sustainability Employee (demo),sustainability@velux.example,,Sustainability,true,
+USR-ADMIN,System Administrator (demo),admin@velux.example,,SystemAdministrator,true,
+USR-HYDRO,Hydro Representative (demo),rep@hydro.example,,SupplierRepresentative,true,SUP-HYDRO
+USR-ALCOA,Alcoa Representative (demo),rep@alcoa.example,,SupplierRepresentative,true,SUP-ALCOA
